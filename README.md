@@ -21,6 +21,8 @@ This is personal work, separate from BMW and Computacenter. Internal addresses, 
 - [Books, audiobooks, and podcasts](#books-audiobooks-and-podcasts)
 - [Plex and media services](#plex-and-media-services)
 - [Monitoring and remote access](#monitoring-and-remote-access)
+- [Container management, home automation, DNS, and photos](#container-management-home-automation-dns-and-photos)
+- [CGNAT remote-access workaround](#cgnat-remote-access-workaround)
 - [Operational case studies](#operational-case-studies)
 - [Change and recovery workflow](#change-and-recovery-workflow)
 - [Next documentation improvements](#next-documentation-improvements)
@@ -56,6 +58,10 @@ flowchart TD
 | Cluster storage | Ceph | Monitor quorum, OSD health, placement-group state and recovery checks |
 | Shared storage | NAS, NFS | Persistent media storage and application mount validation |
 | Application deployment | Docker, Docker Compose | Configuration changes, container recreation, persistent mounts and health checks |
+| Container management | Portainer | Docker workload administration and inspection |
+| DNS filtering | AdGuard | DNS service and filtering within the homelab |
+| Photos and videos | Immich | Self-hosted media management and synchronization troubleshooting |
+| Remote media access | Windscribe, OpenVPN, GL.iNet Brume 2 | Forwarded Plex access around upstream CGNAT |
 | Book services | Audiobookshelf | Application upgrades, libraries, podcasts, user/progress preservation |
 | Media services | Plex, Tautulli, Sonarr, Radarr, Prowlarr, Zurg | Maintenance, diagnostics, monitoring and staged media-path migration work |
 | Observability | Uptime Kuma, Homepage | Health monitors, status-page organization and dashboard integration |
@@ -139,6 +145,52 @@ The fix aligned the published groups with the newer layout without changing moni
 Tailscale provides private remote access to homelab services and management interfaces. One Homepage issue required an application-level allowed-host change rather than a network or VPN redesign.
 
 The documented fix added the intended private-access host to the explicit allowlist, preserved the existing entries, and recreated only the Homepage container. LAN access and the private-access host were checked successfully. No wildcard host rule or broader public exposure was introduced.
+
+## Container management, home automation, DNS, and photos
+
+The lab also includes Portainer, Homebridge, AdGuard, and Immich, extending the environment beyond media services into application administration, home automation, network services, and personal data management.
+
+### Portainer
+
+Portainer provides a management interface for Docker workloads. It complements Docker Compose and command-line troubleshooting by making container state, logs, and deployed workloads easier to inspect. Persistent volumes and deployment configuration remain important when updating or recreating applications.
+
+### Homebridge
+
+Homebridge connects compatible home automation integrations to Apple Home. My separate [Homebridge setup project](https://github.com/colskid/homebridge-setup) documents the Raspberry Pi setup. This adds practical experience with an always-on service whose availability affects everyday household use.
+
+### AdGuard
+
+AdGuard provides DNS filtering within the homelab. It adds a network-service dependency to troubleshooting: client DNS configuration, name resolution, and filtering behavior must be considered alongside application and network availability.
+
+### Immich
+
+Immich provides self-hosted photo and video management. Work with this service includes Docker Compose deployment and investigating synchronization behavior. Its application database, configuration, and original media have distinct preservation requirements; storing photos in the service alone does not establish a tested backup and recovery process.
+
+## CGNAT remote-access workaround
+
+### Constraint after moving
+
+After moving into an apartment, the upstream connection used carrier-grade NAT (CGNAT). Local router port forwarding could not provide a directly reachable inbound path to Plex through the upstream NAT. Plex remote access was limited to an indirect/relay connection.
+
+### Implemented approach
+
+I used a Windscribe static public endpoint with port forwarding and an OpenVPN client on a GL.iNet Brume 2 gateway. The gateway forwarded the incoming Plex TCP connection to a second, VPN-facing network interface on the Plex VM. The VM retained its normal LAN interface for local access.
+
+~~~mermaid
+flowchart LR
+    Remote[Remote Plex client] --> Public[Windscribe static public endpoint]
+    Public -->|Forwarded Plex TCP traffic over OpenVPN| Gateway[GL.iNet Brume 2]
+    Gateway -->|DNAT to VPN-facing interface| VPN[Plex VM eth1]
+    LAN[Local clients] --> Local[Plex VM eth0]
+~~~
+
+The setup used destination NAT for the inbound service path and masquerading for the VPN return path. Troubleshooting required checking the provider's forwarding configuration, tunnel state, gateway rules, VM interfaces, and return routing together.
+
+### Recorded outcome and lessons
+
+Plex reported **Fully Accessible** during the documented checks with the VPN interface active. This records the result of that setup; current availability, throughput, and long-term reliability have not been retested for this portfolio.
+
+The project demonstrates working through an upstream network constraint, tracing traffic across multiple routing and NAT boundaries, and preserving local access while adding a separate remote path. Tailscale serves a separate purpose for private administrative access; it is not the public Plex forwarding path described here.
 
 ## Operational case studies
 
